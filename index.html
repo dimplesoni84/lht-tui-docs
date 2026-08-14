@@ -1,0 +1,772 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="How the LHT trajectory dashboard works — the four screen regions and the machinery behind them.">
+<title>Inside the LHT Dashboard</title>
+<style>
+  /* ---- tokens: light is the base set ---- */
+  :root {
+    --paper:      #f6f7f9;
+    --card:       #ffffff;
+    --ink:        #11161d;
+    --slate:      #59636f;
+    --hairline:   #dfe3e8;
+    --hairline-2: #eceff2;
+
+    --accent:     #0e6f86;   /* running / structural cyan, deepened for light */
+    --accent-dim: #e2f0f4;
+    --green:      #15803d;
+    --red:        #b3261e;
+    --amber:      #9a6700;
+
+    --term-bg:    #0f151c;
+    --term-fg:    #c9d3dd;
+    --term-dim:   #6b7885;
+    --term-cyan:  #4fc3d9;
+    --term-green: #5cc98a;
+    --term-red:   #ef7a72;
+    --term-amber: #e0b33f;
+
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    --serif: ui-serif, Charter, "Iowan Old Style", Georgia, serif;
+
+    --measure: 68ch;
+    --step--1: 0.83rem;
+    --step-0:  1.06rem;
+    --step-1:  1.35rem;
+    --step-2:  1.85rem;
+    --step-3:  2.6rem;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper:      #0d1218;
+      --card:       #131a22;
+      --ink:        #e4e9ee;
+      --slate:      #93a0ad;
+      --hairline:   #263039;
+      --hairline-2: #1b232c;
+
+      --accent:     #5cc3db;
+      --accent-dim: #16303a;
+      --green:      #63c98d;
+      --red:        #f08078;
+      --amber:      #d8ad42;
+
+      --term-bg:    #080c11;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --paper:      #0d1218;
+    --card:       #131a22;
+    --ink:        #e4e9ee;
+    --slate:      #93a0ad;
+    --hairline:   #263039;
+    --hairline-2: #1b232c;
+
+    --accent:     #5cc3db;
+    --accent-dim: #16303a;
+    --green:      #63c98d;
+    --red:        #f08078;
+    --amber:      #d8ad42;
+
+    --term-bg:    #080c11;
+  }
+
+  /* ---- base ---- */
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--serif);
+    font-size: var(--step-0);
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 0 clamp(1.1rem, 4vw, 2.5rem) 6rem;
+  }
+
+  .col { max-width: var(--measure); }
+
+  p, ul, ol { margin: 0 0 1.1em; }
+  li { margin-bottom: 0.4em; }
+  strong { font-weight: 600; }
+
+  code {
+    font-family: var(--mono);
+    font-size: 0.87em;
+    background: var(--hairline-2);
+    padding: 0.12em 0.36em;
+    border-radius: 3px;
+  }
+
+  a { color: var(--accent); }
+
+  /* ---- machine voice: anything the system says is monospace ---- */
+  h1, h2, h3, .label, .kicker, th, .unit, .pill {
+    font-family: var(--mono);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  h1 {
+    font-size: var(--step-3);
+    line-height: 1.08;
+    margin: 0 0 0.6rem;
+    text-wrap: balance;
+    letter-spacing: -0.035em;
+  }
+
+  h2 {
+    font-size: var(--step-2);
+    line-height: 1.15;
+    margin: 0 0 1rem;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+
+  h3 {
+    font-size: var(--step-1);
+    line-height: 1.25;
+    margin: 2.4rem 0 0.7rem;
+    letter-spacing: -0.02em;
+  }
+
+  .kicker {
+    font-size: var(--step--1);
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+    color: var(--accent);
+    margin: 0 0 0.9rem;
+  }
+
+  .lede {
+    font-size: var(--step-1);
+    line-height: 1.5;
+    color: var(--slate);
+    margin-bottom: 2rem;
+  }
+
+  header.masthead {
+    padding: clamp(3rem, 9vw, 5.5rem) 0 2.5rem;
+    border-bottom: 1px solid var(--hairline);
+    margin-bottom: 3rem;
+  }
+
+  .meta {
+    font-family: var(--mono);
+    font-size: var(--step--1);
+    color: var(--slate);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.4rem;
+  }
+
+  section { margin-bottom: 4.5rem; }
+  section > .col > p:last-child { margin-bottom: 0; }
+
+  .rule {
+    border: 0;
+    border-top: 1px solid var(--hairline);
+    margin: 0 0 3rem;
+  }
+
+  /* ---- terminal mock ---- */
+  .term {
+    background: var(--term-bg);
+    color: var(--term-fg);
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    line-height: 1.5;
+    padding: 1.1rem 1.2rem;
+    border-radius: 6px;
+    overflow-x: auto;
+    margin: 1.6rem 0;
+    border: 1px solid var(--hairline);
+  }
+  .term pre { margin: 0; white-space: pre; }
+  .c  { color: var(--term-cyan); }
+  .g  { color: var(--term-green); }
+  .r  { color: var(--term-red); }
+  .a  { color: var(--term-amber); }
+  .d  { color: var(--term-dim); }
+  .b  { font-weight: 700; }
+
+  /* ---- region cards ---- */
+  .regions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 1px;
+    background: var(--hairline);
+    border: 1px solid var(--hairline);
+    border-radius: 6px;
+    overflow: hidden;
+    margin: 1.8rem 0;
+  }
+  .region { background: var(--card); padding: 1.1rem 1.15rem; }
+  .region .label {
+    font-size: var(--step--1);
+    color: var(--accent);
+    display: block;
+    margin-bottom: 0.35rem;
+    letter-spacing: 0.04em;
+  }
+  .region .q {
+    font-size: 0.95rem;
+    line-height: 1.45;
+    color: var(--ink);
+    margin: 0;
+  }
+
+  /* ---- flow ---- */
+  .flow {
+    display: grid;
+    gap: 0;
+    margin: 1.8rem 0;
+    border: 1px solid var(--hairline);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .flow-row {
+    display: grid;
+    grid-template-columns: 148px 1fr;
+    gap: 1.2rem;
+    padding: 1rem 1.2rem;
+    background: var(--card);
+    border-bottom: 1px solid var(--hairline);
+    align-items: baseline;
+  }
+  .flow-row:last-child { border-bottom: 0; }
+  .flow-row .label {
+    font-size: var(--step--1);
+    color: var(--accent);
+    letter-spacing: 0.04em;
+  }
+  .flow-row .body { font-size: 0.97rem; line-height: 1.55; }
+  .flow-row .body .file {
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    color: var(--slate);
+    display: block;
+    margin-top: 0.3rem;
+  }
+  .flow-arrow {
+    background: var(--hairline-2);
+    font-family: var(--mono);
+    font-size: var(--step--1);
+    color: var(--slate);
+    padding: 0.35rem 1.2rem;
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  /* ---- tables ---- */
+  .tablewrap { overflow-x: auto; margin: 1.6rem 0; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.94rem;
+    font-variant-numeric: tabular-nums;
+  }
+  th {
+    text-align: left;
+    font-size: var(--step--1);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--slate);
+    padding: 0 0.9rem 0.55rem 0;
+    border-bottom: 1px solid var(--hairline);
+    white-space: nowrap;
+  }
+  td {
+    padding: 0.62rem 0.9rem 0.62rem 0;
+    border-bottom: 1px solid var(--hairline-2);
+    vertical-align: top;
+  }
+  td:first-child { white-space: nowrap; }
+  td code { background: none; padding: 0; color: var(--accent); }
+
+  /* ---- rules list ---- */
+  .rules { display: grid; gap: 1.5rem; margin: 1.8rem 0 0; }
+  .ruleitem {
+    display: grid;
+    grid-template-columns: 2.2rem 1fr;
+    gap: 0 1rem;
+    align-items: baseline;
+  }
+  .ruleitem .n {
+    font-family: var(--mono);
+    font-size: var(--step--1);
+    color: var(--accent);
+    border-top: 2px solid var(--accent);
+    padding-top: 0.35rem;
+  }
+  .ruleitem h3 { margin: 0 0 0.3rem; font-size: 1.1rem; }
+  .ruleitem p { margin: 0; color: var(--slate); font-size: 0.97rem; }
+  .ruleitem p strong { color: var(--ink); font-weight: 600; }
+
+  /* ---- state pills ---- */
+  .pill {
+    display: inline-block;
+    font-size: 0.72rem;
+    letter-spacing: 0.03em;
+    padding: 0.12em 0.5em;
+    border-radius: 3px;
+    border: 1px solid currentColor;
+    white-space: nowrap;
+  }
+  .pill.live   { color: var(--green); }
+  .pill.stop   { color: var(--red); }
+  .pill.none   { color: var(--red); }
+  .pill.done   { color: var(--green); }
+  .pill.warn   { color: var(--amber); }
+
+  .note {
+    border-left: 2px solid var(--accent);
+    background: var(--accent-dim);
+    padding: 0.9rem 1.1rem;
+    border-radius: 0 4px 4px 0;
+    margin: 1.6rem 0;
+    font-size: 0.97rem;
+  }
+  .note p { margin: 0; }
+  .note p + p { margin-top: 0.6rem; }
+
+  footer {
+    border-top: 1px solid var(--hairline);
+    padding-top: 1.6rem;
+    font-family: var(--mono);
+    font-size: var(--step--1);
+    color: var(--slate);
+  }
+
+  @media (max-width: 620px) {
+    .flow-row { grid-template-columns: 1fr; gap: 0.3rem; }
+    .term { font-size: 0.6rem; }
+  }
+</style>
+
+<div class="wrap">
+
+<header class="masthead">
+  <p class="kicker">Team Stark · Levi</p>
+  <h1>Inside the LHT Dashboard</h1>
+  <p class="lede col">A terminal dashboard for the trajectory pipeline — what it puts on
+  screen, and how it knows.</p>
+  <div class="meta">
+    <span>aurora-harness</span>
+    <span>~6,000 lines Python</span>
+    <span>166 tests</span>
+    <span>Textual + Docker SDK</span>
+  </div>
+</header>
+
+<section>
+  <div class="col">
+    <h2>The problem it solves</h2>
+    <p>A trajectory run takes hours. The harness prints one interleaved stream of
+    output from every parallel worker into a single scrollback buffer. Three
+    questions are almost impossible to answer from it: <em>which stage are we
+    in</em>, <em>how many instances are done</em>, and <em>is Docker about to
+    fall over</em>.</p>
+    <p>The dashboard answers those three, continuously, on one screen. It
+    <strong>observes</strong> the pipeline — it never runs, changes, or
+    reimplements any part of it.</p>
+  </div>
+</section>
+
+<hr class="rule">
+
+<section>
+  <p class="kicker">Part one · the screen</p>
+  <h2>Four regions</h2>
+  <div class="col">
+    <p>The layout came from a whiteboard sketch and hasn't moved since: three
+    pipeline stages across the top in execution order, the current step's log
+    bottom-left, Docker health bottom-right.</p>
+  </div>
+
+  <div class="term">
+<pre><span class="g b">● LIVE</span>  <span class="c">aquasecurity/tfsec</span> <span class="d">· go · k=8 · workers=16 · claude-opus-4-8</span>   elapsed <span class="b">01:12:44</span>   <span class="a">$18.42</span>  <span class="d">[attach]</span>
+
+╭──────────────────────────────╮╭──────────────────────────────╮╭──────────────────────────────╮
+│ STEP 1 · INFER  <span class="g">✓</span>            ││ STEP 2 · EVALS  <span class="c">⠴</span>            ││ STEP 3 · CONVERT → HARBOR  <span class="d">·</span> │
+│ <span class="g">████████████</span>  100%            ││ <span class="c">██████▓░░░░░</span>   52%            ││ <span class="d">░░░░░░░░░░░░</span>    0%            │
+│                              ││                              ││                              │
+│ ├ image          <span class="g">✓</span> 24/24 img  ││ ├ run.sh         <span class="g">✓</span> 16/24 runs ││ ├ task.toml      <span class="d">·</span>  0/24 bdl  │
+│ ├ run infer      <span class="g">✓</span> 192/192 in ││ ├ test-run.sh    <span class="c">▶</span>  9/24 runs ││ ├ environment/   <span class="d">·</span>  0/24 bdl  │
+│ │   ok 188 fail 1 skp 3      ││ ├ fix-run.sh     <span class="d">·</span>  0/24 runs ││ ├ tests/         <span class="d">·</span>  0/24 bdl  │
+│ └ complete       <span class="g">✓</span> 24/24 runs ││ └ report/pass@k  <span class="d">·</span>  0/24 inst ││ ├ trajectories/  <span class="d">·</span>  0/24 bdl  │
+│                              ││                              ││ └ verdicts/      <span class="d">·</span>  0/24 bdl  │
+│ agent  <span class="d">—  /04:00</span>            ││ verifier  <span class="a">01:38/02:00</span>        ││                              │
+│ <span class="d">░░░░░░░░░░░░</span>                  ││ <span class="a">▓▓▓▓▓▓▓▓▓░░░</span>  81%            ││ out: milo_bundles/           │
+│ eta 00:00:00                 ││ resolved 7/24                ││ bundles written 0            │
+╰──────────────────────────────╯╰──────────────────────────────╯╰──────────────────────────────╯
+╭─ LOGS · EVALS › test-run.sh <span class="d">[following]</span> ────────╮╭─ DOCKER HEALTH ──────────────╮
+│ <span class="d">14:02:11</span> <span class="c">run_3</span>  --- PASS: TestConfig     ││ daemon      <span class="g">● healthy</span>  api 1.53 │
+│ <span class="d">14:02:13</span> <span class="c">run_5</span>  ok  internal/pkg  1.204s ││ containers  <span class="r">14 up</span> / 16 workers │
+│ <span class="d">14:02:15</span> <span class="c">run_1</span>  <span class="r">ERROR no space left</span>      ││ ├ 14 running  2 exited       │
+│ <span class="d">14:02:18</span> <span class="c">run_7</span>  --- PASS: TestFlags      ││ <span class="r">└ 2 worker(s) not running</span>     │
+│                                        ││ cpu   72%  <span class="c">████████░░</span>  8/task   │
+│                                        ││ mem   41.2/62.0 GB  16G/task │
+│                                        ││ disk  <span class="r">88%</span>  <span class="r">█████████░  ⚠ LOW</span>  │
+│                                        ││ <span class="r">15.0 GB/task × 16 = 240 GB</span>    │
+╰────────────────────────────────────────╯╰──────────────────────────────╯</pre>
+  </div>
+
+  <div class="regions">
+    <div class="region">
+      <span class="label">Header</span>
+      <p class="q">Is this thing alive, what is it running, how long has it taken,
+      what has it cost so far?</p>
+    </div>
+    <div class="region">
+      <span class="label">Stage panels</span>
+      <p class="q">Which step are we on, how much of it is done, and how close is
+      it to its timeout?</p>
+    </div>
+    <div class="region">
+      <span class="label">Logs</span>
+      <p class="q">What is the step that is running <em>right now</em> actually
+      printing?</p>
+    </div>
+    <div class="region">
+      <span class="label">Docker health</span>
+      <p class="q">Are all my workers up, and will the box survive the rest of
+      the run?</p>
+    </div>
+  </div>
+
+  <div class="col">
+    <h3>Reading a stage panel</h3>
+    <p>Each stage shows a progress bar, its ordered sub-steps, and a timeout
+    budget. Three details are worth pointing out because they're easy to
+    misread.</p>
+
+    <p><strong>The counters measure completions, not activity.</strong> A stage
+    can sit at 0% for ten minutes during an image build and be working
+    perfectly. That's why the bar animates while running — a highlight sweeps
+    the unfilled region once per second — and goes solid green, and still, when
+    the stage finishes.</p>
+
+    <p><strong>Sub-steps count different things,</strong> so each one says
+    which: <code>img</code> is one image per instance, <code>inst</code> one
+    instance, <code>runs</code> one pass@k run, <code>bdl</code> one bundle.
+    Without that, <code>24/24</code> sitting above <code>192/192</code> looks
+    like a bug.</p>
+
+    <p><strong>The budget bar is elapsed-against-timeout,</strong> read from
+    <code>task.toml</code> — a four-hour agent limit and a two-hour verifier
+    limit. It turns amber at 75% and red at 90%, so a run that's about to be
+    killed announces itself before it happens.</p>
+
+    <h3>What the header's first word means</h3>
+    <p>An all-pending board looks identical whether the pipeline is starting up
+    or never launched at all. The liveness indicator exists to separate those,
+    and it points you at a different log in each case.</p>
+  </div>
+
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr><th>Indicator</th><th>Means</th><th>Where to look</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="pill live">● LIVE</span></td>
+          <td>Something was written in the last two minutes, or containers are up</td>
+          <td>—</td>
+        </tr>
+        <tr>
+          <td><span class="pill done">✓ DONE</span></td>
+          <td>Every stage finished</td>
+          <td>—</td>
+        </tr>
+        <tr>
+          <td><span class="pill stop">◼ STOPPED</span></td>
+          <td>Output exists but stopped — the run started, then died</td>
+          <td><code>runner.log</code></td>
+        </tr>
+        <tr>
+          <td><span class="pill none">○ NO ACTIVITY</span></td>
+          <td>Nothing has <em>ever</em> been written and nothing is running</td>
+          <td>the supervisor log</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<hr class="rule">
+
+<section>
+  <p class="kicker">Part two · the machinery</p>
+  <h2>How it knows</h2>
+  <div class="col">
+    <p>There is no connection to the pipeline, no API, no message bus. The
+    dashboard reads the same three things a person would: <strong>files on
+    disk</strong>, <strong>the Docker daemon</strong>, and <strong>the log
+    files</strong>. Everything on screen is derived from those.</p>
+  </div>
+
+  <div class="flow">
+    <div class="flow-row">
+      <span class="label">Sources</span>
+      <div class="body">
+        The run tree, the harbor bundle directory, and the Docker socket.
+        <span class="file">eval_outputs/&lt;tag&gt;/&lt;model&gt;/run_N/ · milo_bundles/&lt;uuid&gt;/ · unix:///var/run/docker.sock</span>
+      </div>
+    </div>
+    <div class="flow-arrow">↓ read on three separate clocks</div>
+    <div class="flow-row">
+      <span class="label">Readers</span>
+      <div class="body">
+        A scanner derives stage progress from the file tree; a Docker probe polls
+        the daemon through the SDK; a tailer follows whichever log belongs to the
+        running step.
+        <span class="file">aurora.py · docker_probe.py · logtail.py</span>
+      </div>
+    </div>
+    <div class="flow-arrow">↓ produce one value</div>
+    <div class="flow-row">
+      <span class="label">State</span>
+      <div class="body">
+        A single plain-data object: stages, sub-steps, per-run records, Docker
+        health, resource budget. No terminal code touches it, which is why the
+        whole progress model is testable without a screen.
+        <span class="file">models.py — PipelineState</span>
+      </div>
+    </div>
+    <div class="flow-arrow">↓ rendered by</div>
+    <div class="flow-row">
+      <span class="label">Widgets</span>
+      <div class="body">
+        Four dumb renderers. They hold no logic of their own — hand them a state
+        object and they draw it.
+        <span class="file">stage_panel · logs_panel · docker_panel · header</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="col">
+    <h3>Three clocks, deliberately different</h3>
+    <p>Each source is polled at the rate it actually changes, and the two
+    expensive ones run on worker threads so the interface never blocks — it
+    stays responsive at sixteen parallel workers.</p>
+  </div>
+
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr><th>What</th><th>Every</th><th>Why that rate</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Log tail</td><td>200 ms</td><td>Output should feel immediate</td></tr>
+        <tr><td>Filesystem scan</td><td>1 s</td><td>Progress changes slowly; scanning is cheap but not free</td></tr>
+        <tr><td>Animation frame</td><td>1 s</td><td>Independent of state, so a quiet stage still visibly works</td></tr>
+        <tr><td>Docker poll</td><td>2 s</td><td>Container counts are stable between checks</td></tr>
+        <tr><td>Docker disk usage</td><td>30 s</td><td><code>docker df</code> is expensive; it would stall the panel</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="col">
+    <h3>Where per-instance progress comes from</h3>
+    <p>This is the least obvious part. The harness writes <strong>one run
+    directory shared by every instance</strong> in the dataset — so the
+    directory tree alone can't tell you that instance 7 finished and instance 8
+    failed. That detail is recovered from two files:</p>
+    <ul>
+      <li><code>output.jsonl</code> — one JSON line per instance that finished
+      inference. Present in a written file means done; <em>absent</em> from a
+      written file means failed.</li>
+      <li><code>final_report.json</code> — the harness's own verdict lists:
+      <code>resolved_ids</code>, <code>unresolved_ids</code>,
+      <code>error_ids</code>.</li>
+    </ul>
+    <p>Live timing comes from <code>phase_times.json</code>, which the harness
+    writes per run, so the timeout bars track a trajectory in flight rather
+    than one that's already over.</p>
+
+    <div class="note">
+      <p><strong>One wrinkle worth knowing.</strong> The layout documented in
+      <code>Levi Project-SOP.md</code> §5.6 is not the one
+      <code>run_custom_eval.sh</code> actually writes. The script is the
+      authority, and the dashboard follows it; the old layout is still
+      selectable with <code>--layout per-instance</code>.</p>
+    </div>
+  </div>
+</section>
+
+<hr class="rule">
+
+<section>
+  <div class="col">
+    <h2>Four rules it's built on</h2>
+    <p>Most of the design follows from these, and most of the test suite
+    defends them.</p>
+  </div>
+
+  <div class="rules col">
+    <div class="ruleitem">
+      <span class="n">01</span>
+      <div>
+        <h3>Observe, never reimplement</h3>
+        <p>The default mode attaches <strong>read-only</strong>. It sends no
+        signals and holds no handles, so quitting the dashboard cannot disturb a
+        three-hour trajectory. Launching the pipeline is a separate, opt-in
+        mode.</p>
+      </div>
+    </div>
+    <div class="ruleitem">
+      <span class="n">02</span>
+      <div>
+        <h3>The filesystem is the source of truth</h3>
+        <p>Nothing is remembered between ticks. Every frame is derived fresh
+        from disk, which is what makes the dashboard <strong>restartable
+        mid-run</strong> — close it, reopen it an hour later, and it
+        reconstructs exactly where things stand.</p>
+      </div>
+    </div>
+    <div class="ruleitem">
+      <span class="n">03</span>
+      <div>
+        <h3>A failure never renders as an absence</h3>
+        <p>This was the most common bug during development. A crashed
+        evaluation shows <strong>✗</strong>, not <em>pending</em>. A stage that
+        died shows <strong>failed</strong>, not a spinning progress bar. An
+        empty log pane explains <em>why</em> it's empty. Silence must never be
+        mistakable for progress.</p>
+      </div>
+    </div>
+    <div class="ruleitem">
+      <span class="n">04</span>
+      <div>
+        <h3>Scores are read, never recomputed</h3>
+        <p>Everything in the drill-down comes straight out of
+        <code>result.json</code> — phases, cost, tokens, the full verifier
+        scores block. The dashboard has no opinion about correctness. A non-null
+        <code>exception_info</code> is always a failure, whatever the score
+        says.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="rule">
+
+<section>
+  <div class="col">
+    <h2>Three ways to run it</h2>
+  </div>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr><th>Mode</th><th>What it does</th><th>Use when</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>attach</code><br><span style="color:var(--slate);font-size:0.85em">default</span></td>
+          <td>Watches a run already in flight. Never signals anything.</td>
+          <td>Normal operation — someone else's run, or your own</td>
+        </tr>
+        <tr>
+          <td><code>--supervise</code></td>
+          <td>Launches <code>run_custom_eval.sh</code> in its own process group
+          and forwards a clean shutdown on quit. Refuses to start if the box
+          can't hold the run.</td>
+          <td>You want one command to start and watch</td>
+        </tr>
+        <tr>
+          <td><code>--demo</code></td>
+          <td>Replays finished bundles using each run's real phase timings, at a
+          configurable speed.</td>
+          <td>Showing someone the tool, or developing it, without burning a run</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="col">
+    <p>There's also <code>--once</code>, which prints a one-shot text snapshot
+    instead of the interface — useful over SSH or in a script — and
+    <code>--check-capacity</code>, which runs only the pre-launch resource
+    check.</p>
+
+    <h3>The capacity check</h3>
+    <p><code>task.toml</code> declares what one task needs: 8 CPUs, 16 GB of
+    memory, 15 GB of disk. Multiplied by <code>--num-workers</code>, that's the
+    real demand. The dashboard computes it before launch and refuses to start
+    quietly on a box that can't hold it.</p>
+  </div>
+
+  <div class="term">
+<pre>per-task budget: 8 cpus, 16 GB mem, 15.0 GB disk
+required for 16 workers: 128 cpus, 256 GB mem, 240 GB disk
+host: 8 cpus, 16 GB mem, 63 GB disk free
+<span class="r">FAIL  cpus: need 128 (8/task × 16), host has 8</span>
+<span class="r">FAIL  memory: need 256 GB (16 GB/task × 16), host has 16 GB</span>
+<span class="r">FAIL  disk: need 240 GB (15 GB/task × 16), only 63 GB free</span></pre>
+  </div>
+
+  <div class="col">
+    <p>That last line is the one that matters. Image pulls filling the disk is
+    the single most common way these runs die, and current usage looks fine
+    right up until it isn't.</p>
+  </div>
+</section>
+
+<hr class="rule">
+
+<section>
+  <div class="col">
+    <h2>What it's been proven on</h2>
+    <p>Two trajectories, both taken end-to-end — inference, evaluation,
+    conversion, and a scored bundle.</p>
+  </div>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr><th>Instance</th><th>Outcome</th><th>Score</th><th>Shape</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>aquasecurity__tfsec-2204</code></td>
+          <td style="color:var(--green)">resolved</td>
+          <td>0.985</td>
+          <td>One fail-to-pass test, small patch</td>
+        </tr>
+        <tr>
+          <td><code>amir20__dozzle-4895</code></td>
+          <td style="color:var(--amber)">unresolved</td>
+          <td>0.000</td>
+          <td>Two fail-to-pass tests among 509 passing</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="col">
+    <p>The contrast is the useful part. A dashboard has to distinguish <em>the
+    model failed</em> — every stage green, <code>resolved 0/1</code> — from
+    <em>the pipeline broke</em>, which shows a red cross on a specific sub-step.
+    Both cases are now covered by a real run rather than a fixture.</p>
+  </div>
+</section>
+
+<footer>
+  <p>lht_dashboard · Textual + Rich · Docker SDK for Python · 166 tests<br>
+  See README.md for usage and HANDOVER.md for known limitations.</p>
+</footer>
+
+</div>
+
+</body>
+</html>
