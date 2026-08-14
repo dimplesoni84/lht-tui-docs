@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="How the LHT trajectory dashboard works — the four screen regions and the machinery behind them.">
+<meta name="description" content="How the lht-tui terminal dashboard works — the four screen regions and the machinery behind them.">
 <title>Inside the LHT Dashboard</title>
 <style>
   /* ---- tokens: light is the base set ---- */
@@ -357,12 +357,11 @@
 <div class="wrap">
 
 <header class="masthead">
-  <p class="kicker">Team Stark · Levi</p>
+  <p class="kicker">Terminal dashboard</p>
   <h1>Inside the LHT Dashboard</h1>
   <p class="lede col">A terminal dashboard for the trajectory pipeline — what it puts on
   screen, and how it knows.</p>
   <div class="meta">
-    <span>aurora-harness</span>
     <span>~6,000 lines Python</span>
     <span>166 tests</span>
     <span>Textual + Docker SDK</span>
@@ -407,7 +406,7 @@
 │ └ complete       <span class="g">✓</span> 24/24 runs ││ └ report/pass@k  <span class="d">·</span>  0/24 inst ││ ├ trajectories/  <span class="d">·</span>  0/24 bdl  │
 │                              ││                              ││ └ verdicts/      <span class="d">·</span>  0/24 bdl  │
 │ agent  <span class="d">—  /04:00</span>            ││ verifier  <span class="a">01:38/02:00</span>        ││                              │
-│ <span class="d">░░░░░░░░░░░░</span>                  ││ <span class="a">▓▓▓▓▓▓▓▓▓░░░</span>  81%            ││ out: milo_bundles/           │
+│ <span class="d">░░░░░░░░░░░░</span>                  ││ <span class="a">▓▓▓▓▓▓▓▓▓░░░</span>  81%            ││ out: bundles/           │
 │ eta 00:00:00                 ││ resolved 7/24                ││ bundles written 0            │
 ╰──────────────────────────────╯╰──────────────────────────────╯╰──────────────────────────────╯
 ╭─ LOGS · EVALS › test-run.sh <span class="d">[following]</span> ────────╮╭─ DOCKER HEALTH ──────────────╮
@@ -522,7 +521,7 @@
       <span class="label">Sources</span>
       <div class="body">
         The run tree, the harbor bundle directory, and the Docker socket.
-        <span class="file">eval_outputs/&lt;tag&gt;/&lt;model&gt;/run_N/ · milo_bundles/&lt;uuid&gt;/ · unix:///var/run/docker.sock</span>
+        <span class="file">eval_outputs/&lt;tag&gt;/&lt;model&gt;/run_N/ · bundles/&lt;uuid&gt;/ · unix:///var/run/docker.sock</span>
       </div>
     </div>
     <div class="flow-arrow">↓ read on three separate clocks</div>
@@ -597,11 +596,10 @@
     than one that's already over.</p>
 
     <div class="note">
-      <p><strong>One wrinkle worth knowing.</strong> The layout documented in
-      <code>Levi Project-SOP.md</code> §5.6 is not the one
-      <code>run_custom_eval.sh</code> actually writes. The script is the
-      authority, and the dashboard follows it; the old layout is still
-      selectable with <code>--layout per-instance</code>.</p>
+      <p><strong>One wrinkle worth knowing.</strong> The documented output
+      layout and the one the runner actually writes had drifted apart. The
+      script is the authority, and the dashboard follows it; the older layout
+      is still selectable with <code>--layout per-instance</code>.</p>
     </div>
   </div>
 </section>
@@ -680,7 +678,7 @@
         </tr>
         <tr>
           <td><code>--supervise</code></td>
-          <td>Launches <code>run_custom_eval.sh</code> in its own process group
+          <td>Launches the pipeline runner in its own process group
           and forwards a clean shutdown on quit. Refuses to start if the box
           can't hold the run.</td>
           <td>You want one command to start and watch</td>
@@ -735,19 +733,17 @@ host: 8 cpus, 16 GB mem, 63 GB disk free
   <div class="tablewrap">
     <table>
       <thead>
-        <tr><th>Instance</th><th>Outcome</th><th>Score</th><th>Shape</th></tr>
+        <tr><th>Run</th><th>Outcome</th><th>Shape</th></tr>
       </thead>
       <tbody>
         <tr>
-          <td><code>aquasecurity__tfsec-2204</code></td>
+          <td>Go repo, single PR</td>
           <td style="color:var(--green)">resolved</td>
-          <td>0.985</td>
           <td>One fail-to-pass test, small patch</td>
         </tr>
         <tr>
-          <td><code>amir20__dozzle-4895</code></td>
+          <td>Go repo, single PR</td>
           <td style="color:var(--amber)">unresolved</td>
-          <td>0.000</td>
           <td>Two fail-to-pass tests among 509 passing</td>
         </tr>
       </tbody>
